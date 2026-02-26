@@ -1,0 +1,110 @@
+#version: "3.8"
+
+services:
+    
+    tempo:
+        image: grafana/tempo:2.9.0
+        container-name: tempo
+        command: config.file /etc/tempo-config.yml
+        ports:
+            - "3110:3110"
+            - "4318:4318"
+        volumes:
+            - ../observability/tempo/tempo.yml:/etc/tempo-config.yml
+        extends:
+            file: common-config.yml
+            service: network-deploy-service
+
+  # ---------------- CONFIG SERVER ----------------
+  configserver:
+    image: telecom/telecom-config-server:s1
+    container_name: configserver-ms
+    ports:
+      - "8071:8071"
+    extends:
+      file: common-config.yml
+      service: microservice-base-config
+    environment:
+      OTEL_SERVICE_NAME: configserver
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8071/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  # ---------------- EUREKA SERVER ----------------
+  serviceregistry:
+    image: telecom/serviceregistry:s1
+    container_name: eureka-ms
+    ports:
+      - "8761:8761"
+    extends:
+      file: common-config.yml
+      service: microservice-base-config
+    environment:
+      OTEL_SERVICE_NAME: serviceregistry
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8761/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  # ---------------- USER SERVICE ----------------
+  user-service:
+    image: telecom/user-service:s1
+    container_name: user-ms
+    ports:
+      - "8081:8081"
+    extends:
+      file: common-config.yml
+      service: microservice-eureka-config
+    environment:
+      OTEL_SERVICE_NAME: user-service
+    depends_on:
+      - configserver
+      - serviceregistry
+
+  # ---------------- PLAN SERVICE ----------------
+  plan-service:
+    image: telecom/plan-service:s1
+    container_name: plan-ms
+    ports:
+      - "8082:8082"
+    extends:
+      file: common-config.yml
+      service: microservice-eureka-config
+    environment:
+      OTEL_SERVICE_NAME: plan-service
+    depends_on:
+      - configserver
+      - serviceregistry
+
+  # ---------------- SUBSCRIPTION SERVICE ----------------
+  subscription-service:
+    image: telecom/subscription-service:s1
+    container_name: subscription-ms
+    ports:
+      - "8083:8083"
+    extends:
+      file: common-config.yml
+      service: microservice-eureka-config
+    environment:
+      OTEL_SERVICE_NAME: subscription-service
+    depends_on:
+      - configserver
+      - serviceregistry
+
+  # ---------------- API GATEWAY ----------------
+  api-gateway:
+    image: telecom/api-gateway:s1
+    container_name: gateway-ms
+    ports:
+      - "8080:8080"
+    extends:
+      file: common-config.yml
+      service: microservice-eureka-config
+    environment:
+      OTEL_SERVICE_NAME: api-gateway
+    depends_on:
+      - configserver
+      - serviceregistry
